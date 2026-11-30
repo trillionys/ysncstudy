@@ -96,6 +96,60 @@ await page.waitForSelector("#f-st");
   check(n === want, `틀린 문제 필터 ${n}/${want} ${await page.textContent(".sub")}`);
 }
 
+// 오답 노트: 단원별 오답 풀기 → 맞히면 오답에서 빠짐
+await page.goto(`${base}/#/w`);
+await page.waitForSelector(".wsec");
+const firstQ = qs[0];
+await page.click(`[data-start="${firstQ.g}|${firstQ.ch}"]`);
+await page.waitForSelector(".sessbar");
+const sessIds = qs.filter((q) => q.g === firstQ.g && q.ch === firstQ.ch).map((q) => q.id);
+check((await page.textContent(".sessbar")).includes(`/ ${sessIds.length}`), "오답 학습 진행 표시");
+const curId = await page.evaluate(() => location.hash.split("/").pop());
+const cur = qs.find((q) => q.id === curId);
+await page.click(`label[data-i="${cur.a}"] .no`);
+await page.click("#check");
+await page.waitForSelector(".verdict.ok");
+check((await page.textContent(".verdict")).includes("오답 목록에서 빠졌습니다"), "오답 해결 안내");
+await page.goto(`${base}/#/w`);
+await page.waitForSelector(".wsec");
+check((await page.textContent(".sub")).includes("다시 풀어 맞힌 문제 1문제"), "다시 맞힌 문제 집계");
+
+// 계산기
+await page.goto(`${base}/#/q/${qs[0].id}`);
+await page.waitForSelector("#t-calc");
+await page.click("#t-calc");
+await page.waitForSelector(".calc:not([hidden])");
+await page.keyboard.type("(500000-81000)-4000");
+await page.keyboard.press("Enter");
+check((await page.textContent(".calc-expr")) === "415000", "계산기 결과 " + (await page.textContent(".calc-expr")));
+for (const k of ["C", "1", "2", "0", "0", "×", "1", ".", "0", "4", "÷", "1", ".", "0", "2", "="]) await page.click(`.calc-keys button[data-k="${k}"]`);
+check((await page.textContent(".calc-expr")).startsWith("1223.529"), "계산기 버튼 입력");
+await page.click(".calc-x");
+check(await page.$eval(".calc", (c) => c.hidden), "계산기 닫기");
+
+// 투명 메모: 펜 + 글상자(누른 곳에 입력) + 새로고침 후 유지 + 메모를 끄면 보기 선택 가능
+await page.click("#t-memo");
+const bb = await (await page.$("#qbox")).boundingBox();
+await page.mouse.move(bb.x + 80, bb.y + 40); await page.mouse.down(); await page.mouse.move(bb.x + 260, bb.y + 70, { steps: 6 }); await page.mouse.up();
+await page.click('.memo-bar [data-m="text"]');
+await page.mouse.click(bb.x + 300, bb.y + 120);
+await page.keyboard.type("감모 먼저 확인");
+const tb = await (await page.$(".memo-tb")).boundingBox();
+check(Math.abs(tb.x - (bb.x + 300)) < 40 && Math.abs(tb.y - (bb.y + 120)) < 40, "글상자가 누른 위치에 생김");
+await page.click('.memo-bar [data-a="done"]');
+await page.click('label[data-i="2"] .no');
+check((await page.$$(".choice.sel")).length === 1, "메모를 끈 뒤 보기 선택");
+await page.reload();
+await page.waitForSelector("#qbox");
+await page.waitForTimeout(200);
+check((await page.$$eval(".memo-tb .tb-body", (e) => e.map((x) => x.textContent))).join() === "감모 먼저 확인", "메모 저장·복원");
+check(await page.isVisible("#memo-flag"), "메모 있음 표시");
+const inked = await page.$eval(".memo-canvas", (c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; });
+check(inked, "펜 필기 복원");
+await page.click("#t-memo");
+await page.click('.memo-bar [data-a="undo"]').catch(() => {});
+await page.click('.memo-bar [data-a="done"]');
+
 // 모바일 폭: 가로 넘침 없음
 const m = await browser.newPage({ viewport: { width: 375, height: 760 }, deviceScaleFactor: 2 });
 for (const id of [qs.find((q) => q.data).id, qs.find((q) => q.g === "LAW").id]) {

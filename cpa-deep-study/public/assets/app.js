@@ -183,6 +183,8 @@
         <li>답을 고르고 <b>정답 확인</b>을 누르면 해설이 열립니다. 풀이는 1, 2, 3 순서대로 적혀 있습니다.</li>
         <li>해설이 열리면 문제 본문에 풀이 단계별 색 형광펜과 번호가 표시됩니다. 풀이 단계를 누르면 그 단계에서 볼 곳만 강조됩니다.</li>
         <li>해설 위의 <b>사용된 개념</b>에서 이 문제를 푸는 데 필요한 개념을 한 번에 볼 수 있습니다.</li>
+        <li>문제마다 <b>계산기</b>와 <b>투명 메모</b>를 쓸 수 있습니다. 메모는 펜·형광펜으로 쓰거나, <b>글상자</b>를 고른 뒤 원하는 곳을 눌러 바로 타이핑합니다.</li>
+        <li><b>오답</b> 메뉴에서 단원별로 틀린 문제만 다시 풀 수 있습니다.</li>
       </ol><p class="hint">풀이 기록은 이 브라우저에만 저장됩니다.</p></section>`;
   }
 
@@ -204,6 +206,7 @@
     const p = params();
     const list = filtered(p);
     sessionStorage.setItem("deep.list", JSON.stringify(list.map((q) => q.id)));
+    sessionStorage.removeItem("deep.session");
     const chs = [...new Set(QS.questions.filter((q) => !p.g || q.g === p.g).map((q) => q.ch))];
     const link = (o) => "#/q?" + new URLSearchParams(Object.fromEntries(Object.entries({ ...p, ...o }).filter(([, v]) => v))).toString();
     const pr = progress();
@@ -215,9 +218,17 @@
         <select aria-label="난이도" id="f-lv"><option value="">모든 난이도</option><option value="2"${p.lv === "2" ? " selected" : ""}>기출 수준</option><option value="3"${p.lv === "3" ? " selected" : ""}>고난도</option></select>
         <select aria-label="풀이 상태" id="f-st"><option value="">모든 문제</option><option value="new"${p.st === "new" ? " selected" : ""}>안 푼 문제</option><option value="bad"${p.st === "bad" ? " selected" : ""}>틀린 문제</option><option value="ok"${p.st === "ok" ? " selected" : ""}>맞힌 문제</option></select>
       </div>
-      <p class="sub">${list.length}문제 · 푼 문제 ${solved} · 정답 ${right}</p>
+      <p class="sub">${list.length}문제 · 푼 문제 ${solved} · 정답 ${right}${(() => {
+        const w = wrongIds(QS.questions.filter((q) => (!p.g || q.g === p.g) && (!p.ch || q.ch === p.ch)));
+        return w.length ? ` <button type="button" class="btn small" id="go-wrong">${p.ch ? "이 단원" : "이 목록"} 오답만 풀기 (${w.length})</button>` : "";
+      })()}</p>
       ${list.length ? `<ul class="qlist">${list.map(qLink).join("")}</ul>` : `<p class="empty">조건에 맞는 문제가 없습니다.</p>`}`;
     ["ch", "lv", "st"].forEach((k) => $(`#f-${k}`).addEventListener("change", (e) => { location.hash = link({ [k]: e.target.value }); }));
+    const gw = $("#go-wrong");
+    if (gw) gw.addEventListener("click", () => {
+      const ids = wrongIds(QS.questions.filter((q) => (!p.g || q.g === p.g) && (!p.ch || q.ch === p.ch)));
+      startSession(ids, p.ch ? `${groupName(QS.questions.find((q) => q.id === ids[0]).g)} · ${chapterTitle(p.ch)}` : p.g ? groupName(p.g) : "전체");
+    });
   }
 
   async function qView(id) {
@@ -226,13 +237,21 @@
     if (!q) { main.innerHTML = `<p class="empty">문제를 찾을 수 없습니다. <a href="#/q">문제 목록</a></p>`; return; }
     const G = await loadGroup(q.g);
     const prefer = new Set(q.used);
-    const ids = JSON.parse(sessionStorage.getItem("deep.list") || "null") || QS.questions.map((x) => x.id);
+    const session = JSON.parse(sessionStorage.getItem("deep.session") || "null");
+    const inSession = session && session.ids.includes(id);
+    const ids = inSession ? session.ids : JSON.parse(sessionStorage.getItem("deep.list") || "null") || QS.questions.map((x) => x.id);
     const at = ids.indexOf(id);
     const prev = at > 0 ? ids[at - 1] : null, next = at >= 0 && at < ids.length - 1 ? ids[at + 1] : null;
     const data = q.data ? `<div class="tblwrap"><table class="datatbl"><thead><tr>${q.data[0].map((c) => `<th>${render(c, G, prefer)}</th>`).join("")}</tr></thead><tbody>${q.data.slice(1).map((r) => `<tr>${r.map((c) => `<td>${render(c, G, prefer)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "";
     main.innerHTML = `
       <p class="qhead"><a href="#/q?g=${q.g}">${esc(groupName(q.g))}</a><span>·</span><a href="#/q?g=${q.g}&ch=${q.ch}">${esc(chapterTitle(q.ch))}</a><span class="pill${q.lv === 3 ? " lv3" : ""}">${LEVEL[q.lv]}</span><span class="id">${q.id}</span></p>
+      ${inSession ? `<div class="sessbar" role="status"><b>오답 학습</b> ${esc(session.title)} · ${at + 1} / ${ids.length}<a class="btn small" href="#/w">오답 노트</a></div>` : ""}
       <h1>${esc(q.title || "문제")}</h1>
+      <div class="qtools" role="toolbar" aria-label="풀이 도구">
+        <button type="button" class="tbtn" id="t-calc" aria-pressed="false">🧮 계산기</button>
+        <button type="button" class="tbtn" id="t-memo" aria-pressed="false">✎ 메모</button>
+        <span class="memo-flag" id="memo-flag" hidden>이 문제에 메모가 있습니다</span>
+      </div>
       <article class="card qbox" id="qbox">
         <p class="stem">${render(q.stem, G, prefer)}</p>
         ${data}
@@ -243,9 +262,19 @@
         <div id="verdict"></div>
       </article>
       <section id="sol"></section>
-      <nav class="pager">${prev ? `<a class="btn" href="#/q/${prev}">‹ 이전 문제</a>` : "<span></span>"}<a class="btn" href="#/q">목록</a>${next ? `<a class="btn" href="#/q/${next}">다음 문제 ›</a>` : "<span></span>"}</nav>`;
+      <nav class="pager">${prev ? `<a class="btn" href="#/q/${prev}">‹ 이전 문제</a>` : "<span></span>"}<a class="btn" href="${inSession ? "#/w" : "#/q"}">${inSession ? "오답 노트" : "목록"}</a>${next ? `<a class="btn" href="#/q/${next}">다음 문제 ›</a>` : inSession ? `<a class="btn primary" href="#/w">오답 학습 끝</a>` : "<span></span>"}</nav>`;
     const box = $("#qbox");
     let chosen = null;
+    // 풀이 도구: 계산기(화면 전체에서 하나), 투명 메모(문제마다 따로 저장)
+    const tCalc = $("#t-calc"), tMemo = $("#t-memo");
+    tCalc.setAttribute("aria-pressed", String(DeepTools.Calc.isOpen()));
+    tCalc.addEventListener("click", () => DeepTools.Calc.toggle());
+    memo = DeepTools.Memo(box, q.id, (has, mode) => {
+      $("#memo-flag").hidden = !has;
+      if (mode !== undefined) { tMemo.setAttribute("aria-pressed", String(mode !== "off")); tMemo.textContent = mode !== "off" ? "✎ 메모 끝내기" : "✎ 메모"; }
+    });
+    $("#memo-flag").hidden = !memo.hasContent();
+    tMemo.addEventListener("click", () => memo.setMode(memo.mode === "off" ? "pen" : "off"));
     box.addEventListener("change", (e) => {
       if (!e.target.matches('input[name="ans"]') || box.classList.contains("done")) return;
       chosen = Number(e.target.value);
@@ -267,7 +296,8 @@
       if (choice != null) {
         const ok = choice === q.a;
         saveResult(q.id, choice, ok);
-        $("#verdict").innerHTML = `<div class="verdict ${ok ? "ok" : "bad"}" role="status">${ok ? "정답입니다." : `오답입니다. 정답은 ${CIRCLE[q.a]}번입니다.`}</div>`;
+        const out = inSession && ok ? " 오답 목록에서 빠졌습니다." : "";
+        $("#verdict").innerHTML = `<div class="verdict ${ok ? "ok" : "bad"}" role="status">${ok ? "정답입니다." + out : `오답입니다. 정답은 ${CIRCLE[q.a]}번입니다.`}</div>`;
       } else {
         $("#verdict").innerHTML = `<div class="verdict ok" role="status">정답은 ${CIRCLE[q.a]}번입니다.</div>`;
       }
@@ -306,6 +336,45 @@
       el.addEventListener("click", (e) => { if (!e.target.closest("[data-cid]")) focus(el.dataset.n); });
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focus(el.dataset.n); } });
     });
+  }
+
+  // ── 오답 노트 ──
+  // 마지막 풀이가 오답인 문제 = 현재 오답. 다시 풀어 맞히면 빠진다(기록은 남음).
+  function wrongIds(list) { const pr = progress(); return list.filter((q) => pr[q.id] && !pr[q.id].ok).map((q) => q.id); }
+  function startSession(ids, title) {
+    if (!ids.length) return;
+    sessionStorage.setItem("deep.session", JSON.stringify({ title, ids }));
+    location.hash = `#/q/${ids[0]}`;
+  }
+  function wrongPage() {
+    setNav("w");
+    const pr = progress();
+    const cur = QS.questions.filter((q) => pr[q.id] && !pr[q.id].ok);
+    const fixed = QS.questions.filter((q) => pr[q.id] && pr[q.id].ok && pr[q.id].n > pr[q.id].c);
+    const groupsHtml = S.groups.map((g) => {
+      const qs = QS.questions.filter((q) => q.g === g.id);
+      const order = S.chapters.map((c) => c.id);
+      const chs = [...new Set(qs.map((q) => q.ch))].sort((x, y) => order.indexOf(x) - order.indexOf(y));
+      const rows = chs.map((ch) => {
+        const inCh = qs.filter((q) => q.ch === ch);
+        const w = wrongIds(inCh), solved = inCh.filter((q) => pr[q.id]).length;
+        return `<tr><th scope="row"><a href="#/q?g=${g.id}&ch=${ch}">${esc(chapterTitle(ch))}</a></th><td>${solved} / ${inCh.length}</td><td class="${w.length ? "wc" : ""}">${w.length}</td>
+          <td>${w.length ? `<button type="button" class="btn small primary" data-start="${g.id}|${ch}">오답 풀기</button>` : `<span class="muted">—</span>`}</td></tr>`;
+      }).join("");
+      const gw = wrongIds(qs);
+      return `<section class="card wsec"><div class="wsec-h"><h2>${esc(g.name)}</h2>${gw.length ? `<button type="button" class="btn small" data-start="${g.id}|">${esc(g.name)} 오답 전체 (${gw.length})</button>` : ""}</div>
+        <div class="tblwrap"><table class="datatbl wtbl"><thead><tr><th>단원</th><th>푼 문제</th><th>현재 오답</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    }).join("");
+    main.innerHTML = `<h1>오답 노트</h1>
+      <p class="sub">현재 오답 ${cur.length}문제 · 다시 풀어 맞힌 문제 ${fixed.length}문제. 단원을 골라 틀린 문제만 다시 풀 수 있습니다. 다시 맞히면 오답에서 빠집니다.</p>
+      ${cur.length ? "" : `<p class="card empty">아직 오답이 없습니다. <a href="#/q">문제 풀러 가기</a></p>`}
+      ${groupsHtml}
+      ${fixed.length ? `<h2>다시 맞힌 문제</h2><ul class="qlist">${fixed.map(qLink).join("")}</ul>` : ""}`;
+    main.querySelectorAll("[data-start]").forEach((b) => b.addEventListener("click", () => {
+      const [g, ch] = b.dataset.start.split("|");
+      const ids = wrongIds(QS.questions.filter((q) => q.g === g && (!ch || q.ch === ch)));
+      startSession(ids, ch ? `${groupName(g)} · ${chapterTitle(ch)}` : `${groupName(g)} 전체`);
+    }));
   }
 
   async function cList() {
@@ -353,14 +422,17 @@
     main.innerHTML = `<p class="qhead"><a href="#/c?g=${g}">${esc(groupName(g))}</a><span>·</span><a href="#/c?g=${g}&ch=${c.ch}">${esc(chapterTitle(c.ch))}</a></p><article class="card cpage">${conceptHtml(c, G, false)}</article>`;
   }
 
+  let memo = null;
   async function route() {
     closeDrawer();
+    if (memo) { memo.destroy(); memo = null; }
     const h = location.hash.replace(/^#/, "") || "/";
     const path = h.split("?")[0];
     try {
       if (path === "/") home();
       else if (path === "/q") qList();
       else if (path.startsWith("/q/")) await qView(decodeURIComponent(path.slice(3)));
+      else if (path === "/w") wrongPage();
       else if (path === "/c") await cList();
       else if (path.startsWith("/c/")) await cView(decodeURIComponent(path.slice(3)));
       else home();
@@ -371,6 +443,7 @@
     if (!path.startsWith("/c") || !params().s) { window.scrollTo(0, 0); main.focus({ preventScroll: true }); }
   }
 
+  if (window.DeepTools) DeepTools.Calc.onChange((open) => { const b = $("#t-calc"); if (b) b.setAttribute("aria-pressed", String(open)); });
   boot().then(() => { window.addEventListener("hashchange", route); route(); })
     .catch(() => { main.innerHTML = `<p class="empty">데이터를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>`; });
 })();
