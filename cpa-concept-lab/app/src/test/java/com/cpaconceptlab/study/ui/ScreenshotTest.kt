@@ -153,6 +153,19 @@ class ScreenshotTest {
             waitText("정답을 확인하세요")
         }
         shot("03_quiz_feedback")
+        // v1.1: 풀던 중 뒤로가기 → 그만둘지 확인(제출한 기록은 저장되어 있음을 안내)
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitText("문제 풀이를 그만둘까요?")
+        waitText("이미 저장되었습니다", sub = true)
+        shot("03b_quiz_exit_confirm")
+        rule.onNodeWithText("그만두기").performClick()
+        waitText("오늘의 학습")
+        // v1.1: 통합 검색(초성)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("개념 검색")).performClick()
+        rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("search-field")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(androidx.compose.ui.test.hasTestTag("search-field")).performTextInput("ㄱㅁㅅㅅ")
+        waitText("재고자산 감모손실")
+        shot("01b_search_chosung")
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitText("오늘의 학습")
         tab("과목")

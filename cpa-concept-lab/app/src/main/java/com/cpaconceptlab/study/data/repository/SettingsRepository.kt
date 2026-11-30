@@ -35,7 +35,22 @@ data class UserSettings(
     val lastConceptTab: String = "SUMMARY",
     /** 학습 콘텐츠 이용 안내 확인 여부(최초 실행 안내) */
     val noticeAcknowledged: Boolean = false,
+    // v1.1
+    /** 시험일(yyyy-MM-dd). 비어 있으면 D-day를 표시하지 않는다 */
+    val examDate: String = "",
+    /** 매일 학습 알림 */
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 21,
+    val reminderMinute: Int = 0,
+    /** 최근 검색어(최신순, 구분자 \u001F) */
+    val recentSearches: String = "",
 ) {
+    val recentSearchList: List<String> get() = recentSearches.split('\u001F').filter { it.isNotBlank() }
+    fun withSearch(q: String): UserSettings {
+        val t = q.trim()
+        if (t.isEmpty()) return this
+        return copy(recentSearches = (listOf(t) + recentSearchList.filter { it != t }).take(8).joinToString("\u001F"))
+    }
     val intervals: List<Int> get() = ReviewScheduler.parse(reviewIntervals)
 }
 
@@ -83,6 +98,11 @@ class SettingsRepository(private val context: Context) {
         val LAST_KIND = stringPreferencesKey("last_kind")
         val LAST_TAB = stringPreferencesKey("last_concept_tab")
         val NOTICE = androidx.datastore.preferences.core.booleanPreferencesKey("notice_ack")
+        val EXAM_DATE = stringPreferencesKey("exam_date")
+        val REMINDER = androidx.datastore.preferences.core.booleanPreferencesKey("reminder_enabled")
+        val REMINDER_H = intPreferencesKey("reminder_hour")
+        val REMINDER_M = intPreferencesKey("reminder_minute")
+        val RECENT_SEARCH = stringPreferencesKey("recent_searches")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -104,6 +124,11 @@ class SettingsRepository(private val context: Context) {
             lastKind = p[Keys.LAST_KIND] ?: "ALL",
             lastConceptTab = p[Keys.LAST_TAB] ?: "SUMMARY",
             noticeAcknowledged = p[Keys.NOTICE] ?: false,
+            examDate = p[Keys.EXAM_DATE] ?: "",
+            reminderEnabled = p[Keys.REMINDER] ?: false,
+            reminderHour = p[Keys.REMINDER_H] ?: 21,
+            reminderMinute = p[Keys.REMINDER_M] ?: 0,
+            recentSearches = p[Keys.RECENT_SEARCH] ?: "",
         )
     }
 
@@ -129,9 +154,32 @@ class SettingsRepository(private val context: Context) {
             p[Keys.LAST_KIND] = s.lastKind
             p[Keys.LAST_TAB] = s.lastConceptTab
             p[Keys.NOTICE] = s.noticeAcknowledged
+            p[Keys.EXAM_DATE] = ExamDate.parse(s.examDate)?.toString() ?: ""
+            p[Keys.REMINDER] = s.reminderEnabled
+            p[Keys.REMINDER_H] = s.reminderHour.coerceIn(0, 23)
+            p[Keys.REMINDER_M] = s.reminderMinute.coerceIn(0, 59)
+            p[Keys.RECENT_SEARCH] = s.recentSearches
         }
     }
 }
 
 const val DEFAULT_INTERVALS = "1,3,7,14,30,60"
 const val LEGACY_DEFAULT_INTERVALS = "1,3,7,14,30"
+
+/** v1.1 시험일 D-day와 남은 기간 학습 페이스 */
+object ExamDate {
+    fun parse(text: String?): java.time.LocalDate? = runCatching { java.time.LocalDate.parse(text!!.trim()) }.getOrNull()
+
+    /** 시험일까지 남은 일수(시험 당일 0, 지난 경우 음수) */
+    fun daysLeft(exam: java.time.LocalDate, today: java.time.LocalDate): Long = java.time.temporal.ChronoUnit.DAYS.between(today, exam)
+
+    fun label(days: Long): String = when {
+        days > 0 -> "D-$days"
+        days == 0L -> "D-DAY"
+        else -> "D+${-days}"
+    }
+
+    /** 오늘을 포함해 시험 전날까지 남은 학습일에 남은 개념을 나누면 하루 몇 개념인지(올림). 시험이 지났거나 남은 개념이 없으면 null */
+    fun conceptsPerDay(remainingConcepts: Int, days: Long): Int? =
+        if (days <= 0 || remainingConcepts <= 0) null else ((remainingConcepts + days - 1) / days).toInt()
+}

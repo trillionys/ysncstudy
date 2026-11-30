@@ -75,6 +75,8 @@ fun ConceptScreen(
     onBackToQuiz: (() -> Unit)? = null,
     appVersion: String = "",
     onStartUnitQuiz: ((QuizScope, String) -> Unit)? = null,
+    /** v1.1: 이전·다음 개념은 화면을 쌓지 않고 바꿔 연다(뒤로가기 한 번에 목록으로) */
+    onSiblingConcept: (String) -> Unit = onOpenConcept,
 ) {
     val c = dash.content.conceptById[conceptId]
     if (c == null) { EmptyState("개념을 찾을 수 없습니다: $conceptId"); return }
@@ -85,6 +87,16 @@ fun ConceptScreen(
     val section = dash.content.sectionById[c.sectionId]
     val questions = dash.content.questionsByPrimary[conceptId].orEmpty()
     var memo by remember(conceptId) { mutableStateOf(cp?.memo.orEmpty()) }
+    // v1.1: 메모 자동 저장(입력을 멈추면 잠시 뒤, 그리고 화면을 떠날 때). '메모 저장'을 누르지 않아도 잃지 않는다.
+    val savedMemo = cp?.memo.orEmpty()
+    val latestMemo = androidx.compose.runtime.rememberUpdatedState(memo)
+    val latestSaved = androidx.compose.runtime.rememberUpdatedState(savedMemo)
+    LaunchedEffect(conceptId, memo) {
+        if (memo != savedMemo) { kotlinx.coroutines.delay(800); onSaveMemo(conceptId, memo) }
+    }
+    androidx.compose.runtime.DisposableEffect(conceptId) {
+        onDispose { if (latestMemo.value != latestSaved.value) onSaveMemo(conceptId, latestMemo.value) }
+    }
     val scroll = rememberScrollState()
     val scopeLaunch = rememberCoroutineScope()
     var explanationY by remember { mutableStateOf(0) }
@@ -200,14 +212,17 @@ fun ConceptScreen(
         VSpace(12)
         // 하단 동작: 관련 문제 풀기 · 다음 개념 · 북마크 · 오류 신고
         val siblings = dash.content.concepts.filter { it.chapterId == c.chapterId }.sortedBy { it.sortOrder }
-        val next = siblings.getOrNull(siblings.indexOfFirst { it.id == c.id } + 1)
+        val pos = siblings.indexOfFirst { it.id == c.id }
+        val next = siblings.getOrNull(pos + 1)
+        val prev = if (pos > 0) siblings.getOrNull(pos - 1) else null
         var reporting by remember { mutableStateOf(false) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(onClick = {
                 if (onStartUnitQuiz != null) onStartUnitQuiz(QuizScope(ScopeType.CONCEPT, c.id), c.koreanName)
                 else onStartQuiz(QuizMode.BASIC, QuizScope(ScopeType.CONCEPT, c.id))
             }) { Text("관련 문제 풀기") }
-            OutlinedButton(onClick = { next?.let { onOpenConcept(it.id) } }, enabled = next != null) { Text("다음 개념 ›") }
+            OutlinedButton(onClick = { prev?.let { onSiblingConcept(it.id) } }, enabled = prev != null) { Text("‹ 이전 개념") }
+            OutlinedButton(onClick = { next?.let { onSiblingConcept(it.id) } }, enabled = next != null) { Text("다음 개념 ›") }
             OutlinedButton(onClick = { onToggleBookmark(conceptId) }) { Text(if (cp?.isBookmarked == true) "★ 북마크됨" else "☆ 북마크") }
             OutlinedButton(onClick = { reporting = true }) { Text("오류 신고") }
         }
@@ -217,7 +232,8 @@ fun ConceptScreen(
         VSpace(12)
         SectionCard(title = "⑪ 나의 메모") {
             OutlinedTextField(memo, { memo = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, placeholder = { Text("헷갈린 점, 암기 요령 등을 기록하세요") })
-            TextButton(onClick = { onSaveMemo(conceptId, memo) }) { Text("메모 저장") }
+            Text(if (memo == savedMemo) (if (memo.isBlank()) "메모는 입력하면 자동으로 저장됩니다." else "저장됨") else "저장 중…",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         VSpace(24)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

@@ -45,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -74,6 +76,11 @@ import com.cpaconceptlab.study.ui.statistics.StatsScreen
 import com.cpaconceptlab.study.ui.home.ExamSubjectScreen
 import com.cpaconceptlab.study.ui.subjects.SubjectScreen
 import com.cpaconceptlab.study.ui.theme.CpaTheme
+import com.cpaconceptlab.study.ui.search.SearchScreen
+import com.cpaconceptlab.study.ui.planner.BookmarksScreen
+import com.cpaconceptlab.study.ui.planner.ExamDateScreen
+import com.cpaconceptlab.study.ui.planner.ReminderScreen
+import androidx.compose.material.icons.filled.Search
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,6 +112,7 @@ private val TITLES = mapOf(
     "subject" to "개념 목록", "concept" to "개념 학습", "setup" to "문제 풀이 설정", "quiz" to "학습 문제", "examSubject" to "과목별 학습현황",
     "report" to "개념 누락 검증 리포트", "reviewSettings" to "복습 주기", "notice" to "이용 안내", "privacy" to "개인정보 처리방침",
     "goalSettings" to "오늘의 문제 목표", "appInfo" to "앱 정보",
+    "search" to "개념 검색", "bookmarks" to "북마크", "examSettings" to "시험일(D-day)", "reminderSettings" to "학습 알림",
 )
 
 fun NavHostController.startQuiz(mode: QuizMode, scope: QuizScope, size: Int) {
@@ -126,18 +134,30 @@ private fun AppRoot(vm: MainViewModel) {
     val isTab = TABS.any { it.route == route }
     // 단원 문제 풀기 시트(범위, 제목)
     var unitSheet by remember { mutableStateOf<Pair<QuizScope, String>?>(null) }
+    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(TITLES[route] ?: "CPA Concept Lab", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    if (!isTab) IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") }
+                    // v1.1: 상단 뒤로 버튼도 시스템 뒤로가기와 같은 경로로 보내 문제 풀이 중 나가기 확인이 동작하게 한다
+                    if (!isTab) IconButton(onClick = { backDispatcher?.onBackPressed() ?: nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") }
                 },
                 actions = {
+                    // v1.1: 어디서든 개념 검색
+                    if (route != "search" && route != "quiz") IconButton(onClick = { nav.navigate("search") }) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Search, "개념 검색")
+                    }
                     // 모든 학습 화면에서 즉시 글자 크기 조절
-                    TextButton(onClick = { vm.updateSettings { it.copy(fontScale = (it.fontScale - 0.1f).coerceAtLeast(0.85f)) } }) { Text("가−") }
-                    TextButton(onClick = { vm.updateSettings { it.copy(fontScale = (it.fontScale + 0.1f).coerceAtMost(1.5f)) } }) { Text("가+") }
+                    TextButton(
+                        onClick = { vm.updateSettings { it.copy(fontScale = (it.fontScale - 0.1f).coerceAtLeast(0.85f)) } },
+                        modifier = Modifier.semantics { contentDescription = "글자 작게" },
+                    ) { Text("가−") }
+                    TextButton(
+                        onClick = { vm.updateSettings { it.copy(fontScale = (it.fontScale + 0.1f).coerceAtMost(1.5f)) } },
+                        modifier = Modifier.semantics { contentDescription = "글자 크게" },
+                    ) { Text("가+") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
@@ -166,13 +186,29 @@ private fun AppRoot(vm: MainViewModel) {
             load is LoadState.Failed -> Column(Modifier.padding(padding).padding(24.dp)) { Text((load as LoadState.Failed).message) }
             load is LoadState.Loading || d == null -> Column(
                 Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-            ) { CircularProgressIndicator(); Text("학습 콘텐츠 준비 중…", modifier = Modifier.padding(top = 12.dp)) }
+            ) {
+                CircularProgressIndicator()
+                Text("학습 콘텐츠 준비 중…", modifier = Modifier.padding(top = 12.dp))
+                Text(
+                    "처음 실행하거나 앱을 업데이트한 직후에는 개념·문제를 정리하느라 조금 걸릴 수 있습니다. 학습기록은 그대로 유지됩니다.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                )
+            }
             else -> NavHost(nav, startDestination = "home", modifier = Modifier.padding(padding)) {
                 val quiz: (QuizMode, QuizScope) -> Unit = { m, s -> nav.startQuiz(m, s, settings.sessionSize) }
                 val openConcept: (String) -> Unit = { nav.navigate("concept/$it") }
                 val unitQuiz: (QuizScope, String) -> Unit = { s, title -> unitSheet = s to title }
                 composable("home") {
-                    dash?.let { HomeScreen(it, settings, quiz, { nav.navigate("setup") }, { id -> nav.navigate("examSubject/$id") }, { nav.navigate("goalSettings") }) }
+                    dash?.let {
+                        HomeScreen(
+                            it, settings, quiz, { nav.navigate("setup") }, { id -> nav.navigate("examSubject/$id") }, { nav.navigate("goalSettings") },
+                            onOpenConcept = openConcept,
+                            onOpenExamDate = { nav.navigate("examSettings") },
+                            onOpenSearch = { nav.navigate("search") },
+                            onOpenBookmarks = { nav.navigate("bookmarks") },
+                        )
+                    }
                 }
                 composable("subjects") {
                     dash?.let { ds ->
@@ -205,6 +241,9 @@ private fun AppRoot(vm: MainViewModel) {
                             onBackToQuiz = if (fromQuiz) ({ nav.popBackStack() }) else null,
                             appVersion = vm.appVersion,
                             onStartUnitQuiz = unitQuiz,
+                            onSiblingConcept = { id ->
+                                nav.navigate("concept/$id") { popUpTo("concept/{id}") { inclusive = true } }
+                            },
                         )
                     }
                 }
@@ -220,6 +259,12 @@ private fun AppRoot(vm: MainViewModel) {
                 composable("privacy") { com.cpaconceptlab.study.ui.settings.PrivacyScreen() }
                 composable("appInfo") { com.cpaconceptlab.study.ui.settings.AppInfoScreen(vm) }
                 composable("report") { ValidationReportScreen(vm) }
+                composable("search") {
+                    dash?.let { SearchScreen(it, settings, openConcept, vm::rememberSearch, vm::clearSearchHistory) }
+                }
+                composable("bookmarks") { dash?.let { BookmarksScreen(it, openConcept, quiz) } }
+                composable("examSettings") { ExamDateScreen(vm) }
+                composable("reminderSettings") { ReminderScreen(vm) }
                 composable("setup") {
                     QuizSetupScreen(content, QuizMode.of(settings.lastMode), QuizScope.decode(settings.lastScope), settings.sessionSize) { m, s, size ->
                         nav.startQuiz(m, s, size)
@@ -250,6 +295,7 @@ private fun AppRoot(vm: MainViewModel) {
                         onRestart = { nav.popBackStack(); nav.startQuiz(mode, scope, size) },
                         onAdvance = { nav.popBackStack(); nav.startQuiz(QuizMode.ADVANCED, scope, size) },
                         onRetryAllLevels = { nav.popBackStack(); nav.startQuiz(mode, scope.copy(minLevel = 1, maxLevel = 5), size) },
+                        onExit = { nav.popBackStack() },
                         appVersion = vm.appVersion,
                     )
                 }

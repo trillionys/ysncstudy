@@ -11,6 +11,7 @@ import com.cpaconceptlab.study.domain.TaxRuleEngine
 
 /** 간단한 수동 의존성 컨테이너(앱 단일 인스턴스). */
 class AppContainer(context: Context) {
+    val appContext: Context = context.applicationContext
     val db: AppDatabase = AppDatabase.build(context)
     val contentRepository = ContentRepository(db, BundledAssetContentSource(context.assets))
     val studyRepository = StudyRepository(db)

@@ -182,6 +182,7 @@ class QuizViewModel(
         ScopeType.DUE -> "오늘 복습할 문항이 없습니다."
         ScopeType.UNSTUDIED -> "모든 개념을 학습했습니다."
         ScopeType.WEAK -> "현재 취약 개념이 없습니다. 문제를 더 풀면 정답률 60% 미만 개념이 여기에 모입니다."
+        ScopeType.BOOKMARK -> "북마크한 개념이 없습니다. 개념 화면에서 ☆ 북마크를 누르면 여기에 모입니다."
         else -> "선택한 범위·난이도·문항 형식에 해당하는 문항이 없습니다."
     }
 
@@ -215,6 +216,10 @@ class QuizViewModel(
                     active.filter {
                         mastery[it.primaryConceptId] == MasteryLevel.NOT_STARTED || mastery[it.primaryConceptId] == MasteryLevel.STARTED
                     }
+                }
+                ScopeType.BOOKMARK -> {
+                    val marked = user.conceptProgress.filter { it.isBookmarked }.map { it.conceptId }.toSet()
+                    active.filter { it.primaryConceptId in marked }
                 }
                 ScopeType.WEAK -> {
                     val weak = weakConcepts(content, user)

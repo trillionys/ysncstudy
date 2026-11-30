@@ -13,6 +13,7 @@ import com.cpaconceptlab.study.data.repository.UserSettings
 import com.cpaconceptlab.study.data.repository.UserSnapshot
 import com.cpaconceptlab.study.domain.usecase.Overview
 import com.cpaconceptlab.study.domain.usecase.StatsCalculator
+import com.cpaconceptlab.study.notify.StudyReminder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,10 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             while (isActive) { delay(60_000); clock.value = System.currentTimeMillis() }
         }
+        // v1.1: 앱을 열 때마다 학습 알림 예약을 설정과 맞춘다(강제 종료 등으로 예약이 사라진 경우 복구)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { StudyReminder.apply(container.appContext, settingsRepo.current()) }
+        }
     }
 
     fun tick() { clock.value = System.currentTimeMillis() }
@@ -163,6 +168,26 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
     fun markViewed(conceptId: String) {
         viewModelScope.launch { studyRepo.markConceptViewed(conceptId, System.currentTimeMillis()) }
     }
+
+    /** v1.1 학습 알림 켜기/끄기·시각 변경 */
+    fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch {
+            settingsRepo.update { it.copy(reminderEnabled = enabled, reminderHour = hour, reminderMinute = minute) }
+            withContext(Dispatchers.IO) { StudyReminder.apply(container.appContext, settingsRepo.current()) }
+        }
+    }
+
+    /** v1.1 알림이 어떻게 보이는지 바로 확인 */
+    fun previewReminder() {
+        val d = dashboard.value ?: return
+        val s = settings.value
+        val (t, b) = StudyReminder.message(d.overview.dueQuestions, d.overview.todayUniqueSolved, s.dailyGoal, s.goalUnlimited)
+            ?: ("오늘 목표를 이미 채웠어요" to "목표를 채운 날에는 알림을 보내지 않습니다.")
+        StudyReminder.show(container.appContext, t, b)
+    }
+
+    fun rememberSearch(q: String) = updateSettings { it.withSearch(q) }
+    fun clearSearchHistory() = updateSettings { it.copy(recentSearches = "") }
 
     fun toggleBookmark(conceptId: String) { viewModelScope.launch { studyRepo.toggleBookmark(conceptId) } }
     fun saveMemo(conceptId: String, memo: String) { viewModelScope.launch { studyRepo.saveMemo(conceptId, memo) } }

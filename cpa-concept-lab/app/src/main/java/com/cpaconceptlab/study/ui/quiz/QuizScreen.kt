@@ -89,8 +89,18 @@ fun QuizScreen(
     /** 단원 + 난이도 조건에 문제가 없을 때 '전체 난이도로 풀기' */
     onRetryAllLevels: (() -> Unit)? = null,
     appVersion: String = "",
+    /** 세션 중간에 나갈 때(확인 후) — 기본은 onFinish */
+    onExit: () -> Unit = onFinish,
 ) {
     val s by vm.state.collectAsState()
+    // v1.1: 풀이 중에는 화면이 꺼지지 않게 한다(계산 문제를 오래 볼 때)
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+    // 모의테스트·실전 비중 모의: 세션 전체 경과 시간
+    val sessionStart = remember { System.currentTimeMillis() }
     if (s.loading || content == null) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator()
@@ -116,6 +126,33 @@ fun QuizScreen(
     }
     val q = s.current ?: return
     val status = LocalStatusColors.current
+    // v1.1: 풀던 중 뒤로가기를 실수로 눌러도 바로 나가지 않게 확인한다(이미 제출한 문제의 기록은 저장되어 있다)
+    var confirmExit by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = !confirmExit) {
+        if (s.answeredCount == 0 && s.result == null && s.input.isBlank() && s.selectedChoice == null) onExit() else confirmExit = true
+    }
+    if (confirmExit) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmExit = false },
+            title = { Text("문제 풀이를 그만둘까요?") },
+            text = {
+                Text(
+                    if (s.answeredCount > 0) "지금까지 제출한 ${s.answeredCount}문제의 풀이 기록과 오답은 이미 저장되었습니다. 남은 ${s.questions.size - s.index - (if (s.result != null) 1 else 0)}문제는 풀지 않고 나갑니다."
+                    else "아직 제출한 문제가 없습니다. 입력하던 답은 저장되지 않습니다.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmExit = false; onExit() }) { Text("그만두기") } },
+            dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("계속 풀기") } },
+        )
+    }
+    // v1.1: 채점 결과를 손끝으로도 알 수 있게 진동(기기 설정의 터치 진동을 따른다)
+    LaunchedEffect(q.id, s.result != null) {
+        val r = s.result ?: return@LaunchedEffect
+        val c = if (android.os.Build.VERSION.SDK_INT >= 30) {
+            if (r.isCorrect) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.REJECT
+        } else if (r.isCorrect) android.view.HapticFeedbackConstants.KEYBOARD_TAP else android.view.HapticFeedbackConstants.LONG_PRESS
+        view.performHapticFeedback(c)
+    }
     val scroll = rememberScrollState()
     val focus = remember { FocusRequester() }
     LaunchedEffect(q.id) { scroll.scrollTo(0); runCatching { focus.requestFocus() } }
@@ -136,6 +173,10 @@ fun QuizScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
+            if (s.scope.type == ScopeType.MOCK || s.scope.type == ScopeType.WEIGHTED) {
+                SessionClock(sessionStart)
+                Text("  ", style = MaterialTheme.typography.bodySmall)
+            }
             Text("정답 ${s.correctCount}/${s.answeredCount}", style = MaterialTheme.typography.bodySmall)
         }
         VSpace(6)
@@ -461,6 +502,15 @@ private fun SlotInput(labels: List<String>, options: List<String>, picks: List<S
     }
 }
 
+
+/** 모의테스트 세션 전체 경과 시간(측정만 하고 제한하지 않는다) */
+@Composable
+private fun SessionClock(start: Long) {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(start) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
+    val sec = ((now - start) / 1000).coerceAtLeast(0)
+    Text("⏱ 총 ${sec / 60}:${"%02d".format(sec % 60)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+}
 
 /** 실전 난이도: 문제별 경과 시간 표시(측정만 하고 제한하지 않는다) */
 @Composable

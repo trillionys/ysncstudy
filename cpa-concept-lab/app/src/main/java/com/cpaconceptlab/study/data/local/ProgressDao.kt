@@ -71,6 +71,10 @@ interface ProgressDao {
     @Upsert suspend fun upsertStudyDay(item: StudyDayEntity)
     @Upsert suspend fun upsertStudyDays(items: List<StudyDayEntity>)
 
+    /** v1.1 학습 알림: 오늘 안에 복습할(복습 예정 시각이 지난) 문항 수 */
+    @Query("SELECT COUNT(*) FROM question_progress WHERE nextReviewAt < :endOfToday")
+    suspend fun dueCount(endOfToday: Long): Int
+
     @Query("SELECT * FROM study_days WHERE epochDay = :day")
     suspend fun studyDay(day: Long): StudyDayEntity?
 

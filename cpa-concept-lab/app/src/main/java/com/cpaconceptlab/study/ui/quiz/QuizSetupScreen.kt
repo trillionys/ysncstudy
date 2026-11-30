@@ -76,7 +76,7 @@ fun QuizSetupScreen(
         SectionCard(title = "출제 범위") {
             val selectable = listOf(
                 ScopeType.ALL, ScopeType.SUBJECT, ScopeType.WEIGHTED, ScopeType.PART, ScopeType.CHAPTER, ScopeType.SECTION, ScopeType.CONCEPT,
-                ScopeType.UNSTUDIED, ScopeType.WRONG, ScopeType.WEAK, ScopeType.RECENT, ScopeType.DUE, ScopeType.MOCK,
+                ScopeType.UNSTUDIED, ScopeType.WRONG, ScopeType.WEAK, ScopeType.BOOKMARK, ScopeType.RECENT, ScopeType.DUE, ScopeType.MOCK,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 selectable.forEach { t ->
@@ -109,7 +109,7 @@ fun QuizSetupScreen(
                     ChoiceRow(part, targetId == part) { targetId = part }
                 }
                 ScopeType.WEAK -> Hint("정답률 60% 미만(시도 3회 이상)이거나 미해결 오답이 2개 이상인 개념을 모아 출제합니다.")
-                ScopeType.RECENT -> Hint("가장 최근 콘텐츠 업데이트(v6: 세법개론 — 국세기본법·법인세법·소득세법·부가가치세법·상증법·지방세법·조특법)에서 추가된 개념을 출제합니다.")
+                ScopeType.RECENT -> Hint("가장 최근 콘텐츠 업데이트(v${content?.concepts?.maxOfOrNull { it.contentVersion } ?: 0})에서 새로 추가된 개념을 출제합니다. v8: 출제범위 목차 보강(중급·고급·원가관리회계, 재무관리, 인사·조직, 경제원론 등 신규 개념 383개).")
                 ScopeType.CHAPTER -> content.chapters.forEach { ch ->
                     ChoiceRow("${ch.code}. ${ch.title}", targetId == ch.id) { targetId = ch.id }
                 }
@@ -130,6 +130,7 @@ fun QuizSetupScreen(
                 ScopeType.DUE -> Hint("복습 예정일이 지난 문항을 오래 연체된 순서로 출제합니다.")
                 ScopeType.UNSTUDIED -> Hint("아직 문제를 풀지 않은 개념만 출제합니다.")
                 ScopeType.MOCK -> Hint("대단원 비중을 유지한 무작위 모의테스트입니다.")
+                ScopeType.BOOKMARK -> Hint("개념 화면에서 ☆ 북마크한 개념의 문제만 모아 출제합니다.")
                 else -> Hint("모든 개념을 한 번 이상 학습하기 전까지 같은 개념이 반복되지 않도록 균등 출제합니다.")
             }
         }

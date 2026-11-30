@@ -142,6 +142,11 @@ fun SettingsScreen(vm: MainViewModel, onOpenReport: () -> Unit, onNavigate: (Str
         SectionCard(title = "학습 설정") {
             SettingRow("오늘의 문제 목표", if (settings.goalUnlimited) "무제한 학습" else "${"%,d".format(settings.dailyGoal)}문제") { onNavigate("goalSettings") }
             SettingRow("복습 주기", ReviewPreset.of(settings.reviewPreset).label + " · " + settings.intervals.joinToString("→") + "일") { onNavigate("reviewSettings") }
+            SettingRow("시험일(D-day)", com.cpaconceptlab.study.data.repository.ExamDate.parse(settings.examDate)?.let {
+                "$it · " + com.cpaconceptlab.study.data.repository.ExamDate.label(
+                    com.cpaconceptlab.study.data.repository.ExamDate.daysLeft(it, java.time.LocalDate.now()))
+            } ?: "설정 안 함") { onNavigate("examSettings") }
+            SettingRow("학습 알림", if (settings.reminderEnabled) "매일 ${"%02d:%02d".format(settings.reminderHour, settings.reminderMinute)} 무렵" else "꺼짐") { onNavigate("reminderSettings") }
             VSpace(6)
             Text("기본 난이도(단원 문제 풀기)", style = MaterialTheme.typography.bodyMedium)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

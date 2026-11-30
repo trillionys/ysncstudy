@@ -29,7 +29,9 @@ enum class ScopeType(val label: String) {
     SUBJECT("과목별 개념 균등학습"),
     /** v4: 공고 출제비중에 맞춘 실전 모의(id = subjectId, 기업법 40문항·100점) */
     WEIGHTED("CPA 실전 비중 모의"),
-    QUESTION("선택 문항 다시 풀기");
+    QUESTION("선택 문항 다시 풀기"),
+    /** v1.1: 북마크한 개념의 문제 */
+    BOOKMARK("북마크 개념");
 
     companion object {
         fun of(name: String?): ScopeType = entries.firstOrNull { it.name == name } ?: ALL

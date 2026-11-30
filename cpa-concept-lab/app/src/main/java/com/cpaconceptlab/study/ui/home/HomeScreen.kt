@@ -47,11 +47,17 @@ fun HomeScreen(
     onOpenSetup: () -> Unit,
     onOpenExamSubject: (String) -> Unit,
     onOpenGoal: () -> Unit = {},
+    onOpenConcept: (String) -> Unit = {},
+    onOpenExamDate: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onOpenBookmarks: () -> Unit = {},
 ) {
     val ov = dash.overview
     val status = LocalStatusColors.current
+    val bookmarks = remember(dash) { dash.user.conceptProgress.count { it.isBookmarked && dash.content.conceptById[it.conceptId]?.isActive == true } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        OverallProgressCard(dash, onOpenExamSubject)
+        // v1.1: 시험 D-day와 하루 권장 학습량
+        com.cpaconceptlab.study.ui.planner.ExamCountdownCard(dash, settings, onOpenExamDate)
         VSpace(12)
         // 오늘의 학습
         SectionCard(title = "오늘의 학습") {
@@ -85,8 +91,18 @@ fun HomeScreen(
                 OutlinedButton(onClick = { onStartQuiz(QuizMode.of(settings.lastMode), QuizScope.decode(settings.lastScope)) }, modifier = Modifier.weight(1f)) { Text("이어서 공부하기") }
                 OutlinedButton(onClick = onOpenSetup, modifier = Modifier.weight(1f)) { Text("범위 선택") }
             }
+            VSpace(8)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenBookmarks, modifier = Modifier.weight(1f)) { Text("★ 북마크 $bookmarks") }
+                OutlinedButton(onClick = onOpenSearch, modifier = Modifier.weight(1f)) { Text("개념 검색") }
+            }
         }
         VSpace(12)
+        // v1.1: 최근 학습한 개념으로 바로 돌아가기
+        com.cpaconceptlab.study.ui.planner.RecentConceptsCard(dash, onOpenConcept)
+        VSpace(12)
+        // v1.1: 매일 쓰는 '오늘의 학습·빠른 시작'을 위로 올리고 전체 학습현황은 아래로
+        OverallProgressCard(dash, onOpenExamSubject)
 
         VSpace(24)
     }
