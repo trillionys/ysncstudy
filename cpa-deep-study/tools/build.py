@@ -111,7 +111,7 @@ NUM = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 
 
 def choice_number(text):
-    m = NUM.findall(qdsl.plain(text).replace("△", "-"))
+    m = NUM.findall(qdsl.plain(text).replace("△", "-").replace("−", "-"))
     if len(m) != 1:
         return None
     return float(m[0].replace(",", ""))
