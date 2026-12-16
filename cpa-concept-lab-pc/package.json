@@ -1,0 +1,32 @@
+{
+  "name": "cpa-concept-lab-pc",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CPA Concept Lab PC 버전(웹) — 안드로이드 앱과 같은 콘텐츠, 구글 로그인으로 학습기록 동기화",
+  "scripts": {
+    "data": "node tools/build-data.mjs",
+    "dev": "vite",
+    "build": "node tools/build-data.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview --port 4174",
+    "test": "vitest run",
+    "e2e": "node tests/e2e.mjs",
+    "build:site": "tsc --noEmit && vite build",
+    "build:emu": "VITE_FIREBASE_USE_EMULATORS=true VITE_FIREBASE_PROJECT_ID=demo-cpa-concept-lab vite build --outDir dist-emu",
+    "test:sync": "npm run build:emu && cd ../cpa-concept-lab-web && npx firebase emulators:exec --only auth,firestore --project demo-cpa-concept-lab \"node ../cpa-concept-lab-pc/tests/sync-e2e.mjs\""
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
