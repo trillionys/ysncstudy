@@ -5,6 +5,9 @@ rules_version = '2';
 // 데이터 구조
 //   feedback/{userId}                     제출 간격 기록(본인만): { lastSubmittedAt, lastItemId }
 //   feedback/{userId}/items/{feedbackId}  고객지원 의견(본인만)
+//   users/{userId}                        학습기록 동기화 정보(본인만): { schema, resetAt, updatedAt }
+//   users/{userId}/shards/{shardId}       학습기록 동기화 조각(본인만): { u, r } — 앱·PC 버전이 같은 형식으로 읽고 쓴다
+//                                         (형식: cpa-concept-lab/docs/SYNC.md)
 //
 // 원칙
 //   - 로그인하지 않으면 읽기·쓰기 모두 불가
@@ -30,6 +33,39 @@ service cloud.firestore {
     // 문자열 s 가 min~max 글자인지(앞뒤 공백 제외 1자 이상)
     function textOk(s, min, max) {
       return s is string && s.size() <= max && s.trim().size() >= min;
+    }
+
+    // ── 학습기록 동기화(앱 ↔ PC 버전) ────────────────────────────
+    match /users/{userId} {
+      function syncMetaValid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['schema', 'resetAt', 'updatedAt'])
+          && d.keys().hasAll(['schema', 'resetAt', 'updatedAt'])
+          && d.schema is int && d.schema >= 1 && d.schema <= 100
+          && d.resetAt is int && d.resetAt >= 0
+          && d.updatedAt == request.time;
+      }
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId) && syncMetaValid();
+      allow delete: if isOwner(userId);
+      allow list: if false;
+
+      match /shards/{shardId} {
+        // 조각 이름은 정해진 것만: 문항 진도 qp0~qp31, 개념 진도 cp0~cp7, 오답 wn0~wn7, 학습일 sd0, 설정 st0
+        function shardNameOk() {
+          return shardId.matches('^(qp([0-9]|[12][0-9]|3[01])|cp[0-7]|wn[0-7]|sd0|st0)$');
+        }
+        function shardValid() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['u', 'r'])
+            && d.keys().hasAll(['u', 'r'])
+            && d.u == request.time
+            && d.r is map && d.r.size() <= 3000;
+        }
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && shardNameOk() && shardValid();
+        allow delete: if isOwner(userId);
+      }
     }
 
     // ── 제출 간격 기록 ─────────────────────────────────────────

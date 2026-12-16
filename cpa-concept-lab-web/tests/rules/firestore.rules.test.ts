@@ -201,7 +201,9 @@ describe('조회(read)', () => {
   });
 
   it('다른 컬렉션 접근 차단', async () => {
-    await assertFails(getDoc(doc(alice(), 'users', 'alice')));
+    await assertFails(getDoc(doc(alice(), 'admins', 'alice')));
+    await assertFails(setDoc(doc(alice(), 'admins', 'alice'), { a: 1 }));
+    // users/{uid} 는 동기화 전용 — 정해진 형식이 아니면 본인도 쓸 수 없다
     await assertFails(setDoc(doc(alice(), 'users', 'alice'), { a: 1 }));
   });
 });
