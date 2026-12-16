@@ -624,6 +624,38 @@ class DatabaseTest {
         ctx.deleteDatabase(name)
     }
 
+    // v1.2 동기화: 6 → 7 마이그레이션은 학습기록을 그대로 두고 새 컬럼·테이블만 추가
+    @Test fun migration6To7KeepsLearningRecordsAndAddsSyncTables() = runBlocking<Unit> {
+        val name = "migration67-test.db"
+        val (helper, v6) = createDbFromSchema(name, 6)
+        helper.writableDatabase.apply {
+            execSQL(insertSql(v6, "concept_progress", mapOf("conceptId" to "A01", "firstStudiedAt" to 1000, "lastStudiedAt" to 2000, "viewCount" to 2,
+                "basicAttemptCount" to 3, "basicCorrectCount" to 2, "advancedAttemptCount" to 1, "advancedCorrectCount" to 1,
+                "masteryLevel" to "ADVANCED_MASTERED", "nextReviewAt" to 9000, "isBookmarked" to true, "memo" to "메모")))
+            execSQL("INSERT INTO question_progress VALUES ('A01-Q01','BASIC',10000,3,2,1,1,30000,1,12000,2,50000000,0.6)")
+            execSQL("INSERT INTO wrong_notes VALUES ('A01-Q01','ADVANCED','d',1,40000,40000,0,NULL)")
+            execSQL("INSERT INTO study_days VALUES (20500, 7, 5, 9999)")
+            close()
+        }
+        val migrated = Room.databaseBuilder(ctx, AppDatabase::class.java, name).addMigrations(*AppDatabase.MIGRATIONS).allowMainThreadQueries().build()
+        val pd = migrated.progressDao()
+        val cp = pd.conceptProgress("A01")!!
+        assertEquals(listOf(2, 3, 2, 1, 1), listOf(cp.viewCount, cp.basicAttemptCount, cp.basicCorrectCount, cp.advancedAttemptCount, cp.advancedCorrectCount))
+        assertTrue(cp.isBookmarked); assertEquals("메모", cp.memo); assertEquals(0L, cp.editedAt)
+        assertEquals(3, pd.questionProgress("A01-Q01", "BASIC")!!.totalAttempts)
+        assertEquals(1, pd.allWrongNotes().size)
+        assertEquals(7, pd.allStudyDays().single().solvedCount)
+        assertTrue(pd.allRemoteStudyDays().isEmpty() && pd.allSyncSent().isEmpty())
+        // 다른 기기 학습일은 하루 합계에 더해진다
+        pd.upsertRemoteStudyDays(listOf(com.cpaconceptlab.study.data.local.RemoteStudyDayEntity(20500, "pc", 3, 2, 100, 1)))
+        assertEquals(10, StudyRepository(migrated).currentSnapshot().studyDays.single().solvedCount)
+        // 북마크·메모를 바꾸면 수정 시각이 기록된다(동기화 병합 기준)
+        StudyRepository(migrated).toggleBookmark("A01")
+        assertTrue(pd.conceptProgress("A01")!!.editedAt > 0)
+        migrated.close()
+        ctx.deleteDatabase(name)
+    }
+
     // 앱 업데이트(콘텐츠 버전 상승) 시뮬레이션: 같은 DB 파일을 다시 열어 동기화해도 학습진도 유지
     @Test fun progressSurvivesAppRestartAndResync() = runBlocking<Unit> {
         val name = "update-test.db"

@@ -52,6 +52,7 @@ data class UserSettings(
         return copy(recentSearches = (listOf(t) + recentSearchList.filter { it != t }).take(8).joinToString("\u001F"))
     }
     val intervals: List<Int> get() = ReviewScheduler.parse(reviewIntervals)
+    fun synced() = SyncedSettings.of(dailyGoal.coerceIn(1, DailyGoal.MAX), goalUnlimited, reviewIntervals, ReviewPreset.of(reviewPreset).name, ExamDate.parse(examDate)?.toString() ?: "")
 }
 
 /** 복습 주기 추천 설정. 간격은 '직전 복습 후 며칠 뒤'(일). */
@@ -103,6 +104,8 @@ class SettingsRepository(private val context: Context) {
         val REMINDER_H = intPreferencesKey("reminder_hour")
         val REMINDER_M = intPreferencesKey("reminder_minute")
         val RECENT_SEARCH = stringPreferencesKey("recent_searches")
+        /** v1.2 동기화: 기기 간 공유 설정(목표·복습 주기·시험일)을 마지막으로 바꾼 시각 */
+        val SYNC_T = androidx.datastore.preferences.core.longPreferencesKey("synced_settings_t")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { p ->
@@ -140,6 +143,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun write(s: UserSettings) {
+        val before = current().synced()
         context.dataStore.edit { p ->
             p[Keys.FONT] = s.fontScale.coerceIn(0.8f, 1.6f)
             p[Keys.THEME] = s.themeMode
@@ -159,7 +163,35 @@ class SettingsRepository(private val context: Context) {
             p[Keys.REMINDER_H] = s.reminderHour.coerceIn(0, 23)
             p[Keys.REMINDER_M] = s.reminderMinute.coerceIn(0, 59)
             p[Keys.RECENT_SEARCH] = s.recentSearches
+            val after = SyncedSettings.of(p[Keys.GOAL]!!, p[Keys.GOAL_UNLIMITED]!!, p[Keys.INTERVALS]!!, p[Keys.PRESET]!!, p[Keys.EXAM_DATE]!!)
+            // 기기 간 공유 설정이 실제로 바뀐 경우에만 시각을 올린다(글자 크기 등은 동기화 대상 아님)
+            if (after != before) p[Keys.SYNC_T] = maxOf(System.currentTimeMillis(), (p[Keys.SYNC_T] ?: 0L) + 1)
         }
+    }
+
+    /** 동기화하는 설정(docs/SYNC.md 의 st 레코드). t = 0 이면 한 번도 바꾸지 않은 기본값 */
+    suspend fun synced(): Pair<Long, SyncedSettings> {
+        val p = context.dataStore.data.first()
+        return (p[Keys.SYNC_T] ?: 0L) to current().synced()
+    }
+
+    /** 다른 기기에서 받은 설정 적용(받은 시각을 그대로 둬서 다시 보내지 않는다) */
+    suspend fun applySynced(t: Long, v: SyncedSettings) {
+        context.dataStore.edit { p ->
+            p[Keys.GOAL] = v.dailyGoal.coerceIn(1, DailyGoal.MAX)
+            p[Keys.GOAL_UNLIMITED] = v.goalUnlimited
+            p[Keys.INTERVALS] = ReviewScheduler.parse(v.reviewIntervals).joinToString(",")
+            p[Keys.PRESET] = ReviewPreset.of(v.reviewPreset).name
+            p[Keys.EXAM_DATE] = ExamDate.parse(v.examDate)?.toString() ?: ""
+            p[Keys.SYNC_T] = t
+        }
+    }
+}
+
+data class SyncedSettings(val dailyGoal: Int, val goalUnlimited: Boolean, val reviewIntervals: String, val reviewPreset: String, val examDate: String) {
+    companion object {
+        fun of(goal: Int, unlimited: Boolean, intervals: String, preset: String, exam: String) =
+            SyncedSettings(goal, unlimited, ReviewScheduler.parse(intervals).joinToString(","), preset, exam)
     }
 }
 

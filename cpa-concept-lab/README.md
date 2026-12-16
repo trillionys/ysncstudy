@@ -1,8 +1,8 @@
 # CPA Concept Lab
 
-CPA 재무회계 개념을 **개념 학습 → 초성 힌트 빈칸(기본) → 무힌트 빈칸(심화) → 오답·간격 복습** 순서로 장기기억에 남기기 위한 네이티브 Android 앱입니다. 모든 기능은 오프라인에서 동작합니다.
+CPA 재무회계 개념을 **개념 학습 → 초성 힌트 빈칸(기본) → 무힌트 빈칸(심화) → 오답·간격 복습** 순서로 장기기억에 남기기 위한 네이티브 Android 앱입니다. 모든 학습 기능은 오프라인에서 동작하며, 원하면 Google 로그인으로 PC 버전(`../cpa-concept-lab-pc`)과 학습기록을 동기화합니다.
 
-- 패키지: `com.cpaconceptlab.study` · 버전 1.1.0 (versionCode 11) · 콘텐츠 v8 · DB 스키마 v6 · minSdk 26(Android 8.0) / targetSdk 36
+- 패키지: `com.cpaconceptlab.study` · 버전 1.2.0 (versionCode 12) · 콘텐츠 v8 · DB 스키마 v7 · minSdk 26(Android 8.0) / targetSdk 36
 - 기술: Kotlin 2.0, Jetpack Compose + Material 3, MVVM, Room(스키마 v3, 명시적 마이그레이션 1→2→3), Coroutines/Flow, DataStore, Navigation Compose, kotlinx.serialization, Storage Access Framework
 - Google Play 업로드용: [`dist/CPAConceptLab-1.0.8-release.aab`](dist/CPAConceptLab-1.0.8-release.aab) (업로드 키 서명) · 스토어 등록 자료와 절차: [`play-store/UPLOAD_GUIDE.md`](play-store/UPLOAD_GUIDE.md)
 - 직접 설치용(이전): [`dist/CPAConceptLab-1.0.7-debug.apk`](dist/CPAConceptLab-1.0.7-debug.apk) (공유 디버그 키 서명 — Play 설치본과 서명이 달라 덮어쓰기 불가)
@@ -47,6 +47,14 @@ CPA 재무회계 개념을 **개념 학습 → 초성 힌트 빈칸(기본) → 
 - 검증 결과: [docs/CONTENT_VALIDATION_REPORT.md](docs/CONTENT_VALIDATION_REPORT.md), [docs/content-validation.txt](docs/content-validation.txt)
 
 ### 변경 이력
+- **1.2.0 (versionCode 12, 콘텐츠 v8, DB 스키마 v7)**: 기기 간 동기화(선택).
+  - 설정 → 기기 간 동기화에서 Google 로그인(Credential Manager)하면 PC 버전과 풀이 진도·복습 일정·오답노트·개념 진도·북마크·메모·학습일·공유 설정(목표·복습 주기·시험일)이 합쳐집니다. 형식·병합 규칙: [`docs/SYNC.md`](docs/SYNC.md).
+  - Firebase SDK 없이 HTTPS REST(Identity Toolkit·Secure Token·Firestore)만 씁니다. 앱에는 공개 구성값만 있고 비밀키가 없습니다. 보안 규칙: `../cpa-concept-lab-web/firestore.rules`.
+  - 보낼 기록은 '마지막으로 보낸 지문(sync_sent)'과 비교해 고르므로 풀이·북마크·메모·백업 복원 어느 경로로 바뀌어도 빠짐없이 전송됩니다. 실행·복귀 시와 기록이 바뀐 뒤 몇 초 뒤에 동기화합니다.
+  - 로그인 중 학습데이터 삭제 → 모든 기기·서버에서 삭제. 다른 계정으로 로그인 → 이 기기 기록을 비우고 새 계정 기록을 받음. '클라우드 동기화 데이터 삭제'로 서버 데이터 즉시 삭제.
+  - DB 6→7: `concept_progress.editedAt`(북마크·메모 수정 시각), `remote_study_days`(다른 기기 학습일, 하루 합계에 합산), `sync_sent`. 기존 기록은 그대로(마이그레이션 테스트).
+  - INTERNET 권한 추가. 개인정보 처리방침(앱·웹사이트)·데이터 삭제 안내 갱신. 기기 ID(`sync_device`)만 자동 백업에 포함하고 로그인 토큰(`sync_auth`)은 제외.
+  - **동기화를 켜려면** `sync.properties` 의 `googleWebClientId` 에 Firebase 웹 클라이언트 ID를 넣고 빌드합니다(비어 있으면 로그인 버튼이 '준비 중'). Firebase 콘솔 설정은 `../cpa-concept-lab-pc/README.md`.
 - **1.1.0 (versionCode 11, 콘텐츠 v8, DB 스키마 v6)**: 사용 편의 개선.
   - 통합 개념 검색(상단 돋보기): 이름·초성(ㄱㅁㅅㅅ → 감모손실)·영문·코드·정의로 찾고, 띄어쓰기를 무시합니다. 최근 검색어를 기억합니다.
   - 시험일(D-day): 설정하면 홈 맨 위에 D-day와 '남은 개념 ÷ 남은 날 = 하루 권장 개념 수'를 보여 줍니다.

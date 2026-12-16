@@ -432,11 +432,11 @@ function start() {
     return li;
   }
 
-  // ── 계정 삭제: 의견 전부 삭제 → 제출 간격 기록 삭제 → 로그인 계정 삭제 ──
+  // ── 계정 삭제: 의견 전부 삭제 → 제출 간격 기록 삭제 → 학습기록 동기화 데이터 삭제 → 로그인 계정 삭제 ──
   const delAccBtn = $<HTMLButtonElement>('[data-action="delete-account"]');
   delAccBtn.addEventListener('click', async () => {
     if (!user) return;
-    if (!confirm('로그인 계정과 내가 보낸 의견을 모두 삭제할까요?\n삭제하면 되돌릴 수 없습니다.')) return;
+    if (!confirm('로그인 계정과 내가 보낸 의견, 앱·PC 학습기록 동기화 데이터를 모두 삭제할까요?\n(각 기기 안에 저장된 학습기록은 남습니다)\n삭제하면 되돌릴 수 없습니다.')) return;
     const u = user;
     delAccBtn.disabled = true;
     message(accountMsg, '삭제하는 중입니다…');
@@ -455,6 +455,14 @@ function start() {
         await b.commit();
       }
       if (exists) await deleteDoc(doc(db, 'feedback', u.uid));
+      // 학습기록 동기화 데이터(users/{uid}/shards/*, users/{uid}) — 앱 1.2.0·PC 버전에서 같은 계정으로 로그인한 경우
+      const shards = await getDocs(collection(db, 'users', u.uid, 'shards'));
+      for (let i = 0; i < shards.docs.length; i += 400) {
+        const b = writeBatch(db);
+        shards.docs.slice(i, i + 400).forEach((d) => b.delete(d.ref));
+        await b.commit();
+      }
+      await deleteDoc(doc(db, 'users', u.uid));
       try {
         await deleteUser(u);
       } catch (e) {
@@ -464,7 +472,7 @@ function start() {
         await deleteUser(u);
       }
       resetForm();
-      message(authMsg, '계정과 의견을 모두 삭제했습니다. 이용해 주셔서 감사합니다.', 'success');
+      message(authMsg, '계정과 의견, 동기화 데이터를 모두 삭제했습니다. 이용해 주셔서 감사합니다.', 'success');
     } catch (e) {
       const code = (e as { code?: string }).code ?? '';
       message(accountMsg, code.startsWith('auth/') ? `${authError(e) ?? '로그인 팝업이 차단되었습니다. 팝업을 허용한 뒤 다시 시도해 주세요.'} (의견은 이미 삭제되었을 수 있습니다. 다시 시도하면 계정 삭제를 이어서 진행합니다.)` : dbError(e), 'error');

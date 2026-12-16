@@ -139,6 +139,11 @@ fun SettingsScreen(vm: MainViewModel, onOpenReport: () -> Unit, onNavigate: (Str
             }
         }
         VSpace(12)
+        val sync by vm.syncState.collectAsState()
+        SectionCard(title = "기기 간 동기화") {
+            SettingRow("휴대폰 ↔ PC 학습기록 연동", if (sync.signedIn) "${sync.email} · ${sync.message}" else "Google 로그인하면 PC 버전과 자동 동기화") { onNavigate("syncSettings") }
+        }
+        VSpace(12)
         SectionCard(title = "학습 설정") {
             SettingRow("오늘의 문제 목표", if (settings.goalUnlimited) "무제한 학습" else "${"%,d".format(settings.dailyGoal)}문제") { onNavigate("goalSettings") }
             SettingRow("복습 주기", ReviewPreset.of(settings.reviewPreset).label + " · " + settings.intervals.joinToString("→") + "일") { onNavigate("reviewSettings") }
@@ -195,7 +200,8 @@ fun SettingsScreen(vm: MainViewModel, onOpenReport: () -> Unit, onNavigate: (Str
         VSpace(12)
         var confirmDelete by remember { mutableStateOf(0) }
         SectionCard(title = "학습기록 관리") {
-            Text("학습기록은 이 기기 안에만 저장됩니다. 삭제하면 풀이기록·오답노트·복습 일정·개념 진도가 지워지며 되돌릴 수 없습니다(콘텐츠와 설정은 유지).",
+            Text(if (sync.signedIn) "동기화 로그인 중입니다. 삭제하면 이 기기와 같은 계정의 PC·다른 기기의 풀이기록·오답노트·복습 일정·개념 진도가 함께 지워지며 되돌릴 수 없습니다(콘텐츠와 설정은 유지)."
+                else "학습기록은 이 기기 안에만 저장됩니다. 삭제하면 풀이기록·오답노트·복습 일정·개념 진도가 지워지며 되돌릴 수 없습니다(콘텐츠와 설정은 유지).",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = { confirmDelete = 1 }, modifier = Modifier.fillMaxWidth()) { Text("학습데이터 삭제") }
         }
@@ -203,7 +209,7 @@ fun SettingsScreen(vm: MainViewModel, onOpenReport: () -> Unit, onNavigate: (Str
             AlertDialog(
                 onDismissRequest = { confirmDelete = 0 },
                 title = { Text(if (confirmDelete == 1) "학습데이터를 삭제할까요?" else "정말 삭제합니다") },
-                text = { Text(if (confirmDelete == 1) "삭제 전에 '전체 데이터 백업'을 해 두기를 권장합니다." else "모든 풀이기록·오답노트·복습 일정이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.") },
+                text = { Text(if (confirmDelete == 1) "삭제 전에 '전체 데이터 백업'을 해 두기를 권장합니다." else if (sync.signedIn) "모든 기기(PC 포함)의 풀이기록·오답노트·복습 일정이 삭제됩니다. 이 작업은 되돌릴 수 없습니다." else "모든 풀이기록·오답노트·복습 일정이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.") },
                 confirmButton = {
                     TextButton(onClick = { if (confirmDelete == 1) confirmDelete = 2 else { vm.clearLearningData(); confirmDelete = 0 } }) {
                         Text(if (confirmDelete == 1) "계속" else "삭제", color = MaterialTheme.colorScheme.error)
@@ -216,7 +222,7 @@ fun SettingsScreen(vm: MainViewModel, onOpenReport: () -> Unit, onNavigate: (Str
         var reporting by remember { mutableStateOf(false) }
         SectionCard(title = "앱 정보") {
             SettingRow("이용 안내", "학습 콘텐츠의 정확성·최신성 안내") { onNavigate("notice") }
-            SettingRow("개인정보 처리방침", "기기 내 저장 · 수집·전송 없음") { onNavigate("privacy") }
+            SettingRow("개인정보 처리방침", "기본은 기기 내 저장 · 동기화는 로그인한 경우에만") { onNavigate("privacy") }
             SettingRow("공식 출처 · 버전 정보", vm.appVersion) { onNavigate("appInfo") }
             SettingRow("콘텐츠 오류 신고", "메일·메신저 등 직접 고른 앱으로 보내기") { reporting = true }
         }

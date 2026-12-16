@@ -56,8 +56,9 @@ const subjects = [
           ) : (
             <span class="btn btn-secondary" aria-disabled="true" role="note">Google Play 출시 준비 중</span>
           )}
+          {site.pcAppUrl && <a class="btn btn-secondary" href={site.pcAppUrl} rel="noopener">PC에서 공부하기</a>}
         </div>
-        <p class="small muted hero-note">Android 전용 · 회원가입 없이 바로 학습 · 인터넷 없이도 사용</p>
+        <p class="small muted hero-note">Android 앱 + PC 버전 · 회원가입 없이 바로 학습 · 인터넷 없이도 사용 · 원하면 Google 로그인으로 휴대폰↔PC 학습기록 동기화</p>
       </div>
       <figure class="hero-visual">
         <div class="phone">

@@ -5,4 +5,6 @@
     <include domain="database" path="cpa_concept_lab.db-wal" />
     <include domain="database" path="cpa_concept_lab.db-shm" />
     <include domain="file" path="datastore/" />
+    <!-- v1.2: 기기 ID(학습일 이중 집계 방지)만 포함. 로그인 토큰(sync_auth)은 포함하지 않는다 -->
+    <include domain="sharedpref" path="sync_device.xml" />
 </full-backup-content>

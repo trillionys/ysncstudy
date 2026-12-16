@@ -164,7 +164,7 @@ class StoreScreenshotTest {
         // 8. 복습 주기 설정(프리셋 + 날짜 미리보기)
         tab("설정")
         waitText("복습 주기")
-        rule.onNode(hasText("복습 주기") and hasClickAction()).performClick()
+        rule.onNode(hasText("복습 주기") and hasClickAction()).performScrollTo().performClick()
         waitText("복습 일정 미리보기")
         rule.onAllNodes(hasText("1차 복습", substring = true))[0].performScrollTo()
         shot(device, "08_review_settings")

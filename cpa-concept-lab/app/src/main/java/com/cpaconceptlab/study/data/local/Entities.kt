@@ -389,6 +389,8 @@ data class ConceptProgressEntity(
     val isBookmarked: Boolean,
     /** 스키마 v2 에서 추가: 개념별 개인 메모 */
     @ColumnInfo(defaultValue = "") val memo: String = "",
+    /** 스키마 v7(동기화): 북마크·메모를 마지막으로 바꾼 시각. 0 = 바꾼 적 없음 */
+    @ColumnInfo(defaultValue = "0") val editedAt: Long = 0,
 )
 
 /** 오답노트. 현재 해결 여부(isResolved)와 과거 오답 이력(wrongCount, first/lastWrongAt)을 분리해 관리한다. */
@@ -411,4 +413,24 @@ data class StudyDayEntity(
     val solvedCount: Int,
     val correctCount: Int,
     val studyMs: Long,
+)
+
+/* ───────────── 동기화(스키마 v7) ───────────── */
+
+/** 다른 기기(앱·PC)의 학습일 기록. 하루 합계 = 이 기기(study_days) + 다른 기기 기록의 합 */
+@Entity(tableName = "remote_study_days", primaryKeys = ["epochDay", "deviceId"])
+data class RemoteStudyDayEntity(
+    val epochDay: Long,
+    val deviceId: String,
+    val solvedCount: Int,
+    val correctCount: Int,
+    val studyMs: Long,
+    val updatedAt: Long,
+)
+
+/** 마지막으로 클라우드에 보낸(또는 받은) 레코드의 지문. 달라진 레코드만 보내는 데 쓴다. 키: 'kind:key' */
+@Entity(tableName = "sync_sent")
+data class SyncSentEntity(
+    @PrimaryKey val key: String,
+    val hash: Long,
 )

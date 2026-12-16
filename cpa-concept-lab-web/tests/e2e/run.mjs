@@ -336,15 +336,26 @@ await test('본인 의견 삭제(확인창) — 밥이 의견 제출 후 삭제'
   assert(!r.some((x) => x.document), 'Firestore 에 남아 있음');
 });
 
-await test('계정 삭제: 의견 모두 삭제 후 로그인 계정 삭제(제출 직후에는 대기 안내)', async () => {
+await test('계정 삭제: 의견·동기화 데이터 모두 삭제 후 로그인 계정 삭제(제출 직후에는 대기 안내)', async () => {
+  // 밥이 앱·PC 동기화도 쓰고 있었다고 가정: users/{uid}, shards/qp0 (관리자 권한으로 미리 생성)
+  const q = await (await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:query`, {
+    method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: '{}',
+  })).json();
+  const bob = (q.userInfo ?? []).find((u) => u.displayName === '이밥').localId;
+  for (const [path, fields] of [[`users/${bob}`, { schema: { integerValue: '1' }, resetAt: { integerValue: '0' } }], [`users/${bob}/shards/qp0`, { r: { mapValue: { fields: {} } } }]]) {
+    const r = await fetch(`${FS}/${path}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+    assert(r.ok, `동기화 데이터 준비 실패 ${r.status}`);
+  }
   // 밥은 방금 의견을 제출했으므로 30초 제한 안내
   page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: '계정과 의견 모두 삭제' }).click();
+  await page.getByRole('button', { name: '계정·의견·동기화 데이터 모두 삭제' }).click();
   await page.locator('[data-el="account-msg"]', { hasText: '초 후' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(32_000);
   page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: '계정과 의견 모두 삭제' }).click();
-  await page.getByText('계정과 의견을 모두 삭제했습니다.').waitFor({ timeout: 20000 });
+  await page.getByRole('button', { name: '계정·의견·동기화 데이터 모두 삭제' }).click();
+  await page.getByText('계정과 의견, 동기화 데이터를 모두 삭제했습니다.').waitFor({ timeout: 20000 });
+  assert((await adminGet(`users/${bob}/shards/qp0`)).error?.code === 404, '동기화 조각이 남음');
+  assert((await adminGet(`users/${bob}`)).error?.code === 404, '동기화 메타 문서가 남음');
   const accounts = await (await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:query`, {
     method: 'POST',
     headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },

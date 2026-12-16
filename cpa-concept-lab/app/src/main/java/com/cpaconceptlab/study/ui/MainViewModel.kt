@@ -69,11 +69,39 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
         showMessage("예정된 복습 ${n}건의 날짜를 새 주기로 다시 계산했습니다. 풀이기록과 숙달도는 그대로입니다.")
     }
 
-    /** 학습데이터 삭제(확인 절차 후 호출). 콘텐츠·설정은 유지된다. */
+    /** 학습데이터 삭제(확인 절차 후 호출). 콘텐츠·설정은 유지된다. 로그인 중이면 모든 기기에서 삭제된다. */
     fun clearLearningData() = viewModelScope.launch {
-        val ids = content.value?.concepts?.map { it.id }.orEmpty()
-        container.studyRepository.clearAllLearningData(ids)
-        showMessage("학습기록을 삭제했습니다. 개념·문제 콘텐츠와 설정은 그대로입니다.")
+        val signedIn = sync.signedIn
+        runCatching { sync.clearEverywhere() }
+            .onSuccess { showMessage(if (signedIn) "모든 기기의 학습기록을 삭제했습니다. 콘텐츠와 설정은 그대로입니다." else "학습기록을 삭제했습니다. 개념·문제 콘텐츠와 설정은 그대로입니다.") }
+            .onFailure { showMessage("이 기기의 학습기록은 삭제했지만 클라우드 삭제에 실패했습니다. 인터넷 연결 후 다시 시도해 주세요.") }
+    }
+
+    /* ── v1.2 기기 간 동기화 ── */
+    val sync = container.syncEngine
+    val syncState = sync.state
+
+    /** 실행·복귀 시, 기록이 바뀐 뒤 몇 초 모아서 동기화 */
+    fun syncSoon(delayMs: Long = 4_000) {
+        if (!sync.signedIn) return
+        pendingSync?.cancel()
+        pendingSync = container.appScope.launch { delay(delayMs); sync.sync() }
+    }
+    private var pendingSync: kotlinx.coroutines.Job? = null
+
+    fun syncNow() = viewModelScope.launch { if (sync.sync()) showMessage("동기화했습니다") }
+
+    fun signInWithGoogle(idToken: String) = viewModelScope.launch {
+        runCatching { sync.signIn(idToken) }
+            .onSuccess { showMessage("로그인했습니다. 이 기기 기록과 계정 기록을 합쳤습니다.") }
+    }
+
+    fun signOutSync() = viewModelScope.launch { sync.signOut(); showMessage("로그아웃했습니다. 이 기기의 학습기록은 그대로입니다.") }
+
+    fun deleteCloudData() = viewModelScope.launch {
+        runCatching { sync.deleteCloudData() }
+            .onSuccess { showMessage("클라우드 동기화 데이터를 삭제하고 로그아웃했습니다. 이 기기의 기록은 남아 있습니다.") }
+            .onFailure { showMessage("삭제하지 못했습니다. 인터넷 연결을 확인해 주세요.") }
     }
 
     val content: StateFlow<ContentSnapshot?> = contentRepo.snapshot
@@ -98,6 +126,13 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             while (isActive) { delay(60_000); clock.value = System.currentTimeMillis() }
+        }
+        // v1.2: 학습기록·공유 설정이 바뀌면 잠시 모아 동기화
+        viewModelScope.launch {
+            var first = true
+            combine(studyRepo.userSnapshot, settingsRepo.settings.map { it.synced() }) { _, _ -> Unit }.collect {
+                if (first) first = false else syncSoon()
+            }
         }
         // v1.1: 앱을 열 때마다 학습 알림 예약을 설정과 맞춘다(강제 종료 등으로 예약이 사라진 경우 복구)
         viewModelScope.launch(Dispatchers.IO) {

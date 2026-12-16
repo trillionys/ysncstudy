@@ -22,11 +22,11 @@ class StudyRepository(private val db: AppDatabase, private val zone: ZoneId = Zo
     private val dao = db.progressDao()
 
     val userSnapshot: Flow<UserSnapshot> = combine(
-        dao.questionProgressFlow(), dao.conceptProgressFlow(), dao.wrongNotesFlow(), dao.studyDaysFlow(),
-    ) { qp, cp, wn, sd -> UserSnapshot(qp, cp, wn, sd) }
+        dao.questionProgressFlow(), dao.conceptProgressFlow(), dao.wrongNotesFlow(), dao.studyDaysFlow(), dao.remoteStudyDaysFlow(),
+    ) { qp, cp, wn, sd, rsd -> UserSnapshot(qp, cp, wn, mergeStudyDays(sd, rsd)) }
 
     suspend fun currentSnapshot(): UserSnapshot =
-        UserSnapshot(dao.allQuestionProgress(), dao.allConceptProgress(), dao.allWrongNotes(), dao.allStudyDays())
+        UserSnapshot(dao.allQuestionProgress(), dao.allConceptProgress(), dao.allWrongNotes(), mergeStudyDays(dao.allStudyDays(), dao.allRemoteStudyDays()))
 
     data class AnswerRecord(val progress: QuestionProgressEntity, val wrongNote: WrongNoteEntity?)
 
@@ -132,12 +132,12 @@ class StudyRepository(private val db: AppDatabase, private val zone: ZoneId = Zo
 
     suspend fun toggleBookmark(conceptId: String) = db.withTransaction {
         val cp = dao.conceptProgress(conceptId) ?: emptyConceptProgress(conceptId)
-        dao.upsertConceptProgress(cp.copy(isBookmarked = !cp.isBookmarked))
+        dao.upsertConceptProgress(cp.copy(isBookmarked = !cp.isBookmarked, editedAt = System.currentTimeMillis()))
     }
 
     suspend fun saveMemo(conceptId: String, memo: String) = db.withTransaction {
         val cp = dao.conceptProgress(conceptId) ?: emptyConceptProgress(conceptId)
-        dao.upsertConceptProgress(cp.copy(memo = memo.take(2000)))
+        if (cp.memo != memo.take(2000)) dao.upsertConceptProgress(cp.copy(memo = memo.take(2000), editedAt = System.currentTimeMillis()))
     }
 
     suspend fun attemptsFor(questionId: String) = dao.attemptsFor(questionId)
@@ -163,6 +163,7 @@ class StudyRepository(private val db: AppDatabase, private val zone: ZoneId = Zo
     /** 학습데이터 삭제(설정 → 학습기록 관리). 콘텐츠는 남기고 사용자 기록만 지운 뒤 개념 진도를 초기 상태로 되돌린다. */
     suspend fun clearAllLearningData(conceptIds: List<String>) = db.withTransaction {
         dao.clearAttempts(); dao.clearQuestionProgress(); dao.clearWrongNotes(); dao.clearStudyDays(); dao.clearConceptProgress()
+        dao.clearRemoteStudyDays(); dao.clearSyncSent()
         dao.insertConceptProgressIfAbsent(conceptIds.map { emptyConceptProgress(it) })
     }
 
@@ -171,6 +172,17 @@ class StudyRepository(private val db: AppDatabase, private val zone: ZoneId = Zo
         dao.allQuestionProgress().filter { now - it.lastAnsweredAt < withinMs }.map { it.questionId }.toSet()
 
     companion object {
+        /** 학습일 하루 합계 = 이 기기 + 다른 기기(동기화) 기록의 합 */
+        fun mergeStudyDays(local: List<StudyDayEntity>, remote: List<com.cpaconceptlab.study.data.local.RemoteStudyDayEntity>): List<StudyDayEntity> {
+            if (remote.isEmpty()) return local
+            val m = local.associateBy { it.epochDay }.toMutableMap()
+            for (r in remote) {
+                val cur = m[r.epochDay] ?: StudyDayEntity(r.epochDay, 0, 0, 0)
+                m[r.epochDay] = cur.copy(solvedCount = cur.solvedCount + r.solvedCount, correctCount = cur.correctCount + r.correctCount, studyMs = cur.studyMs + r.studyMs)
+            }
+            return m.values.sortedBy { it.epochDay }
+        }
+
         fun emptyConceptProgress(conceptId: String) = ConceptProgressEntity(
             conceptId = conceptId, firstStudiedAt = null, lastStudiedAt = null, viewCount = 0,
             basicAttemptCount = 0, basicCorrectCount = 0, advancedAttemptCount = 0, advancedCorrectCount = 0,

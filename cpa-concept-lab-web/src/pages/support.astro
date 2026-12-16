@@ -4,9 +4,9 @@ import Contact from '../components/Contact.astro';
 import { CATEGORIES, LIMITS, SUBMIT_INTERVAL_SECONDS } from '../lib/feedback-schema';
 
 const faqs = [
-  { q: '앱을 쓰는 데 회원가입이 필요한가요?', a: '아니요. Android 앱은 회원가입·로그인 없이 바로 쓸 수 있습니다. Google 로그인은 이 고객지원 페이지에서 의견을 보내거나 내가 보낸 의견을 볼 때만 필요합니다.' },
-  { q: '홈페이지에 로그인하면 앱 학습기록이 연동되나요?', a: '아니요. 홈페이지 로그인 계정과 앱은 연결되어 있지 않습니다. 학습기록은 휴대폰 안에만 저장되며, 앱의 백업 기능으로 옮길 수 있습니다.' },
-  { q: '휴대폰을 바꾸면 학습기록을 옮길 수 있나요?', a: '앱의 설정 → 학습 데이터 → 전체 데이터 백업으로 파일을 저장한 뒤, 새 휴대폰의 앱에서 백업 데이터 복원을 누르세요.' },
+  { q: '앱을 쓰는 데 회원가입이 필요한가요?', a: '아니요. Android 앱과 PC 버전은 회원가입·로그인 없이 바로 쓸 수 있습니다. Google 로그인은 휴대폰↔PC 학습기록 동기화를 켜거나, 이 고객지원 페이지에서 의견을 보낼 때만 필요합니다.' },
+  { q: '휴대폰 앱과 PC 버전의 학습기록을 연동할 수 있나요?', a: '네. 앱(1.2.0 이상)의 설정 → 기기 간 동기화, PC 버전의 설정 · 동기화에서 같은 Google 계정으로 로그인하면 풀이 진도·오답노트·복습 일정·북마크·메모가 자동으로 합쳐집니다. 이 고객지원 페이지에 로그인하는 것만으로는 학습기록이 전송되지 않습니다.' },
+  { q: '휴대폰을 바꾸면 학습기록을 옮길 수 있나요?', a: '기기 간 동기화에 로그인해 두었다면 새 휴대폰에서 같은 계정으로 로그인하면 됩니다. 또는 앱의 설정 → 학습 데이터 → 전체 데이터 백업으로 파일을 저장한 뒤, 새 휴대폰의 앱에서 백업 데이터 복원을 누르세요.' },
   { q: '문제나 해설에 오류가 있어요.', a: '로그인 후 ‘문제 및 해설 오류’ 유형으로 알려 주세요. 앱 문제 화면에 표시되는 문제 ID를 함께 적어 주시면 더 빨리 확인할 수 있습니다. 앱 안의 오류 신고 버튼으로도 보낼 수 있습니다.' },
   { q: '보낸 의견에 답장을 받을 수 있나요?', a: '처리 상태(접수됨·검토 중·처리 완료)는 ‘내가 보낸 의견’에서 확인할 수 있습니다. 개별 답장이 필요한 경우 운영자가 로그인 계정 이메일로 연락할 수 있습니다.' },
   { q: '유료인가요?', a: '현재 앱의 모든 기능은 무료이며 결제·인앱 구매·광고가 없습니다.' },
@@ -138,9 +138,9 @@ const faqs = [
 
       <section class="card account" id="account" aria-labelledby="account-title">
         <h2 id="account-title" class="panel-title">계정 삭제</h2>
-        <p class="small">이 홈페이지의 로그인 계정을 삭제합니다. 내가 보낸 의견을 <strong>모두 먼저 삭제</strong>한 뒤 계정을 삭제하며, 되돌릴 수 없습니다. Google 계정 자체와 Android 앱의 학습기록은 삭제되지 않습니다.</p>
+        <p class="small">이 서비스의 로그인 계정을 삭제합니다. 내가 보낸 의견과 앱·PC 학습기록 <strong>동기화 데이터(서버에 저장된 것)를 모두 먼저 삭제</strong>한 뒤 계정을 삭제하며, 되돌릴 수 없습니다. Google 계정 자체와 각 기기 안에 저장된 학습기록은 삭제되지 않습니다.</p>
         <p data-el="account-msg" class="notice small" role="status" hidden></p>
-        <button class="btn btn-danger btn-sm" type="button" data-action="delete-account">계정과 의견 모두 삭제</button>
+        <button class="btn btn-danger btn-sm" type="button" data-action="delete-account">계정·의견·동기화 데이터 모두 삭제</button>
       </section>
     </div>
 

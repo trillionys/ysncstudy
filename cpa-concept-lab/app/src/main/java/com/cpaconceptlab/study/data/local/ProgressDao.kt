@@ -90,4 +90,16 @@ interface ProgressDao {
     @Query("DELETE FROM concept_progress") suspend fun clearConceptProgress()
     @Query("DELETE FROM wrong_notes") suspend fun clearWrongNotes()
     @Query("DELETE FROM study_days") suspend fun clearStudyDays()
+
+    // ── 동기화(v7) ──
+    @Query("SELECT * FROM remote_study_days") suspend fun allRemoteStudyDays(): List<RemoteStudyDayEntity>
+    @Query("SELECT * FROM remote_study_days") fun remoteStudyDaysFlow(): Flow<List<RemoteStudyDayEntity>>
+    @Upsert suspend fun upsertRemoteStudyDays(items: List<RemoteStudyDayEntity>)
+    @Query("DELETE FROM remote_study_days") suspend fun clearRemoteStudyDays()
+
+    @Query("SELECT * FROM sync_sent") suspend fun allSyncSent(): List<SyncSentEntity>
+    @Upsert suspend fun upsertSyncSent(items: List<SyncSentEntity>)
+    @Query("DELETE FROM sync_sent") suspend fun clearSyncSent()
+    @Query("DELETE FROM sync_sent WHERE `key` IN (:keys)") suspend fun deleteSyncSentChunk(keys: List<String>)
+    suspend fun deleteSyncSent(keys: List<String>) = keys.chunked(500).forEach { deleteSyncSentChunk(it) }
 }

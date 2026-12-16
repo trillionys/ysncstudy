@@ -29,6 +29,8 @@ export const site = {
 
   /** Google Play 앱 주소. 출시 후 입력하고 releaseStatus 를 'released' 로 바꾸면 다운로드 버튼이 켜집니다. */
   googlePlayUrl: '',
+  /** PC 버전(웹) 주소 — cpa-concept-lab-pc 를 Netlify 에 배포한 뒤 입력하면 홈에 'PC에서 공부하기' 버튼이 켜집니다 */
+  pcAppUrl: '',
   releaseStatus: 'prelaunch' as ReleaseStatus,
 
   /** 유료 이용권 — 앱에 실제 구현되고 가격이 확정되기 전에는 false 유지(구매 버튼 비활성) */

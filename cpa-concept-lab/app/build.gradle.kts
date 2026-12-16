@@ -15,6 +15,14 @@ val releaseKeyProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// v1.2 기기 간 동기화: Firebase 프로젝트의 'Web 클라이언트 ID'(공개값, 비밀 아님). sync.properties 의 googleWebClientId 에서 읽는다.
+// 비어 있으면 앱의 동기화 로그인 버튼이 '준비 중'으로 표시된다. (OAuth Client Secret 은 절대 넣지 않는다)
+val syncProps = Properties().apply {
+    val f = rootProject.file("sync.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val googleWebClientId: String = (syncProps.getProperty("googleWebClientId") ?: "").trim()
+
 android {
     namespace = "com.cpaconceptlab.study"
     compileSdk = 36
@@ -25,9 +33,10 @@ android {
         minSdk = 26
         targetSdk = 36
         // 새 APK 를 배포할 때마다 versionCode 를 반드시 증가시킨다.
-        versionCode = 11
-        versionName = "1.1.0"
+        versionCode = 12
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     signingConfigs {
@@ -77,6 +86,8 @@ android {
             it.systemProperty("schemaDir", file("schemas").absolutePath)
             it.systemProperty("reportDir", layout.buildDirectory.dir("reports/content").get().asFile.absolutePath)
             it.maxHeapSize = "2g"
+            // 동기화 에뮬레이터 테스트(SyncEmulatorTest): -PsyncEmulator=127.0.0.1 일 때만 실행
+            (project.findProperty("syncEmulator") as String?)?.let { h -> it.systemProperty("syncEmulator", h) }
             // Robolectric 안드로이드 런타임 jar 다운로드 저장소(Maven Central 요청 제한 시 미러 사용)
             it.systemProperty(
                 "robolectric.dependency.repo.url",
@@ -112,6 +123,10 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    // v1.2 구글 로그인(Credential Manager) — 동기화용 ID 토큰만 받는다
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 

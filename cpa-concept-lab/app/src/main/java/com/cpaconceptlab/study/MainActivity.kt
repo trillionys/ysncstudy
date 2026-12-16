@@ -1,5 +1,6 @@
 package com.cpaconceptlab.study
 
+import kotlinx.coroutines.launch
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -83,6 +84,13 @@ import com.cpaconceptlab.study.ui.planner.ReminderScreen
 import androidx.compose.material.icons.filled.Search
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        // v1.2: 앱으로 돌아올 때 다른 기기(PC 등)의 기록을 받아온다
+        val c = (application as CpaApplication).container
+        if (c.syncEngine.signedIn) c.appScope.launch { c.syncEngine.sync() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -111,7 +119,7 @@ private val TITLES = mapOf(
     "home" to "CPA Concept Lab", "subjects" to "과목", "wrong" to "오답노트", "stats" to "학습 통계", "settings" to "설정",
     "subject" to "개념 목록", "concept" to "개념 학습", "setup" to "문제 풀이 설정", "quiz" to "학습 문제", "examSubject" to "과목별 학습현황",
     "report" to "개념 누락 검증 리포트", "reviewSettings" to "복습 주기", "notice" to "이용 안내", "privacy" to "개인정보 처리방침",
-    "goalSettings" to "오늘의 문제 목표", "appInfo" to "앱 정보",
+    "goalSettings" to "오늘의 문제 목표", "appInfo" to "앱 정보", "syncSettings" to "기기 간 동기화",
     "search" to "개념 검색", "bookmarks" to "북마크", "examSettings" to "시험일(D-day)", "reminderSettings" to "학습 알림",
 )
 
@@ -257,6 +265,7 @@ private fun AppRoot(vm: MainViewModel) {
                 composable("goalSettings") { com.cpaconceptlab.study.ui.settings.GoalSettingsScreen(vm) }
                 composable("notice") { com.cpaconceptlab.study.ui.settings.NoticeScreen() }
                 composable("privacy") { com.cpaconceptlab.study.ui.settings.PrivacyScreen() }
+                composable("syncSettings") { com.cpaconceptlab.study.ui.settings.SyncScreen(vm) }
                 composable("appInfo") { com.cpaconceptlab.study.ui.settings.AppInfoScreen(vm) }
                 composable("report") { ValidationReportScreen(vm) }
                 composable("search") {

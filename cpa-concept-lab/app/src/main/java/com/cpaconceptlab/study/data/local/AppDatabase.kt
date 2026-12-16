@@ -16,6 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         QuestionAttemptEntity::class, QuestionProgressEntity::class, ConceptProgressEntity::class,
         WrongNoteEntity::class, StudyDayEntity::class,
         LawArticleEntity::class, NumericRuleEntity::class, CaseNoteEntity::class, ExamAreaEntity::class, LawVersionEntity::class, CurriculumItemEntity::class,
+        RemoteStudyDayEntity::class, SyncSentEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -26,7 +27,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun progressDao(): ProgressDao
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
         const val NAME = "cpa_concept_lab.db"
 
         /**
@@ -167,7 +168,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        /**
+         * v6 → v7(앱 1.2.0, 기기 간 동기화): 개념 진도에 북마크·메모 수정 시각, 다른 기기 학습일, 보낸 기록 지문 테이블.
+         * 기존 학습기록은 그대로 유지된다.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE concept_progress ADD COLUMN `editedAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `remote_study_days` (`epochDay` INTEGER NOT NULL, `deviceId` TEXT NOT NULL, " +
+                        "`solvedCount` INTEGER NOT NULL, `correctCount` INTEGER NOT NULL, `studyMs` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`epochDay`, `deviceId`))",
+                )
+                db.execSQL("CREATE TABLE IF NOT EXISTS `sync_sent` (`key` TEXT NOT NULL, `hash` INTEGER NOT NULL, PRIMARY KEY(`key`))")
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
